@@ -32,9 +32,8 @@ mcp = FastMCP(
     dependencies=["google-api-python-client", "google-auth-oauthlib"]
 )
 
-# Gmail Service Initialization
-CLIENT_FILE = 'client_secret.json'
-
+import os
+CLIENT_FILE = os.path.join(os.path.dirname(__file__), 'client_secret.json')
 def get_gmail_service(email_identifier: str):
     try:
         service = init_gmail_service(CLIENT_FILE, prefix=f'_{email_identifier}')
