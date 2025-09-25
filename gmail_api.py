@@ -6,11 +6,36 @@ from email.mime.base import MIMEBase
 from email import encoders
 from pathlib import Path
 from google_apis import create_service
+# gmail_api.py
+from typing import List
+from google_apis import create_service
 
-def init_gmail_service(client_file, api_name='gmail', api_version='v1', scopes=['https://mail.google.com/'], prefix=''):
-    return create_service(client_file, api_name, api_version, scopes, prefix=prefix)
+API_SERVICE_NAME = "gmail"
+API_VERSION = "v1"
 
+# Use granular (non-restricted) scopes so you can go to Production without security assessment
+SCOPES: List[str] = [
+    "https://www.googleapis.com/auth/gmail.modify",  # read + labels
+    "https://www.googleapis.com/auth/gmail.send",    # send email
+    # add Calendar if you need it later:
+    # "https://www.googleapis.com/auth/calendar.events",
+]
 
+def init_gmail_service(client_secret_file: str, prefix: str = ""):
+    """
+    Returns an authorized Gmail service.
+    - Loads existing token if present
+    - Refreshes silently if expired
+    - Otherwise starts local server once to get a refresh token, then persists it
+    Tokens are saved to ./token_files/token_gmail_v1<prefix>.json
+    """
+    return create_service(
+        client_secret_file,
+        API_SERVICE_NAME,
+        API_VERSION,
+        SCOPES,
+        prefix=prefix,
+    )
 def _extract_body(payload):
     body = '<text body not available>'
     if 'parts' in payload:
