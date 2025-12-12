@@ -119,6 +119,13 @@ future use.
 python gmail_server.py
 ```
 
+
+### Email credentials
+
+email:hwaredemo2025@gmail.com 
+password:agentic_computer_use@2025
+recovery_email: ahmad.chamseddine@humanware.ca (or .com)
+
 ### Running with Docker
 
 You can also build a container image using the provided `Dockerfile`:
