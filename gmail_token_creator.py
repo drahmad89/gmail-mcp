@@ -1,20 +1,65 @@
+"""
+Gmail Token Creator
 
-# gmail_api.py
-from google_apis import create_service
+Run this script ONCE to authenticate with Google and create the refresh token.
+The token will be saved to 'gmail_refresh_token.json' in the repo root.
 
-client_secret_file = 'client_secret.json'
-API_SERVICE_NAME = 'gmail'
-API_VERSION = 'v1'
+This token will be bundled with your installation package so that users
+don't need to authenticate themselves.
+
+Usage:
+    python gmail_token_creator.py
+"""
+
+import os
+from google_apis import create_token_interactive, TOKEN_FILE
+
+# Path to your OAuth client secret file
+CLIENT_SECRET_FILE = os.path.join(os.path.dirname(__file__), 'client_secret.json')
+
+# Gmail API scopes - full access to email
 SCOPES = ['https://mail.google.com/']
 
-# Add an identifier for each account, like the email address
-email_identifier = 'doctor.ahmad89@gmail.com'  # Change this for each account
-#krishna369.m@gmail.com
-#harshavardhan.sai.m@gmail.com
-#hvm@umich.edu
-#harsha.machineni.17ece@bml.edu.in
-#harshavardhansai.career@gmail.com
 
-# Pass the email identifier as a prefix to create unique token files
-service = create_service(client_secret_file, API_SERVICE_NAME, API_VERSION, SCOPES, prefix=f'_{email_identifier}')
-#print(dir(service))
+def main():
+    print("=" * 60)
+    print("Gmail Token Creator")
+    print("=" * 60)
+    print()
+    print("This script will open a browser window for you to authenticate")
+    print("with Google. After authentication, the refresh token will be")
+    print(f"saved to: {TOKEN_FILE}")
+    print()
+    
+    if os.path.exists(TOKEN_FILE):
+        response = input("Token file already exists. Overwrite? (y/n): ")
+        if response.lower() != 'y':
+            print("Aborted.")
+            return
+    
+    if not os.path.exists(CLIENT_SECRET_FILE):
+        print(f"ERROR: Client secret file not found at: {CLIENT_SECRET_FILE}")
+        print("Please download your OAuth client credentials from Google Cloud Console")
+        print("and save them as 'client_secret.json' in the repo root.")
+        return
+    
+    print("\nStarting authentication flow...")
+    print("A browser window will open. Please sign in with your Gmail account.")
+    print()
+    
+    try:
+        create_token_interactive(CLIENT_SECRET_FILE, SCOPES)
+        print()
+        print("=" * 60)
+        print("SUCCESS! Token created and saved.")
+        print("=" * 60)
+        print()
+        print("You can now include 'gmail_refresh_token.json' in your")
+        print("installation package. Users will be able to use the Gmail")
+        print("MCP server without needing to authenticate themselves.")
+    except Exception as e:
+        print(f"\nERROR: Authentication failed: {e}")
+
+
+if __name__ == "__main__":
+    main()

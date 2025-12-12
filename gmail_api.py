@@ -7,8 +7,9 @@ from email import encoders
 from pathlib import Path
 from google_apis import create_service
 
-def init_gmail_service(client_file, api_name='gmail', api_version='v1', scopes=['https://mail.google.com/'], prefix=''):
-    return create_service(client_file, api_name, api_version, scopes, prefix=prefix)
+def init_gmail_service(client_file, api_name='gmail', api_version='v1', scopes=['https://mail.google.com/']):
+    """Initialize Gmail service using the pre-configured refresh token."""
+    return create_service(client_file, api_name, api_version, scopes)
 
 
 def _extract_body(payload):

@@ -34,23 +34,30 @@ mcp = FastMCP(
 
 import os
 CLIENT_FILE = os.path.join(os.path.dirname(__file__), 'client_secret.json')
-def get_gmail_service(email_identifier: str):
+
+# Cache the Gmail service instance (single account)
+_gmail_service = None
+
+def get_gmail_service():
+    """Get the Gmail service using the pre-configured refresh token."""
+    global _gmail_service
     try:
-        service = init_gmail_service(CLIENT_FILE, prefix=f'_{email_identifier}')
-        if not service:
-            raise ValueError(f"Failed to initialize Gmail service for {email_identifier}")
-        return service
+        if _gmail_service is None:
+            _gmail_service = init_gmail_service(CLIENT_FILE)
+            if not _gmail_service:
+                raise ValueError("Failed to initialize Gmail service")
+        return _gmail_service
     except Exception as e:
         logger.error(f"Error initializing Gmail service: {str(e)}")
         raise
 
 # Resources
-@mcp.resource("gmail://inbox/{email_identifier}")
-async def get_inbox(email_identifier: str) -> Dict[str, Any]:
+@mcp.resource("gmail://inbox")
+async def get_inbox() -> Dict[str, Any]:
     """Get latest emails from inbox"""
     try:
-        logger.info(f"Fetching inbox for {email_identifier}")
-        service = get_gmail_service(email_identifier)
+        logger.info("Fetching inbox")
+        service = get_gmail_service()
         messages, next_page = get_email_messages(service, max_results=10)
         emails = []
         for msg in messages:
@@ -66,12 +73,12 @@ async def get_inbox(email_identifier: str) -> Dict[str, Any]:
         logger.error(f"Error fetching inbox: {str(e)}")
         return {"success": False, "message": str(e)}
 
-@mcp.resource("gmail://email/{email_identifier}/{msg_id}")
-async def get_email_details(email_identifier: str, msg_id: str) -> Dict[str, Any]:
+@mcp.resource("gmail://email/{msg_id}")
+async def get_email_details(msg_id: str) -> Dict[str, Any]:
     """Get detailed information about a specific email"""
     try:
         logger.info(f"Fetching email details for ID {msg_id}")
-        service = get_gmail_service(email_identifier)
+        service = get_gmail_service()
         details = get_email_message_details(service, msg_id)
         if details:
             return {"success": True, "email": details}
@@ -80,12 +87,12 @@ async def get_email_details(email_identifier: str, msg_id: str) -> Dict[str, Any
         logger.error(f"Error fetching email details: {str(e)}")
         return {"success": False, "message": str(e)}
 
-@mcp.resource("gmail://attachments/{email_identifier}/{msg_id}")
-async def list_attachments(email_identifier: str, msg_id: str) -> Dict[str, Any]:
+@mcp.resource("gmail://attachments/{msg_id}")
+async def list_attachments(msg_id: str) -> Dict[str, Any]:
     """List attachments for a specific email"""
     try:
         logger.info(f"Listing attachments for email {msg_id}")
-        service = get_gmail_service(email_identifier)
+        service = get_gmail_service()
         details = get_email_message_details(service, msg_id)
         if details and details.get('has_attachments'):
             return {
@@ -104,7 +111,6 @@ async def list_attachments(email_identifier: str, msg_id: str) -> Dict[str, Any]
 # Tools
 @mcp.tool()
 async def send_gmail(
-    email_identifier: str, 
     to: str, 
     subject: str, 
     body: str, 
@@ -112,8 +118,8 @@ async def send_gmail(
 ) -> Dict[str, Any]:
     """Send an email with optional attachments"""
     try:
-        logger.info(f"Sending email to {to} from {email_identifier}")
-        service = get_gmail_service(email_identifier)
+        logger.info(f"Sending email to {to}")
+        service = get_gmail_service()
         
         # Validate attachment paths
         if attachment_paths:
@@ -149,15 +155,14 @@ async def send_gmail(
 
 @mcp.tool()
 async def search_email_tool(
-    email_identifier: str,
     query: str = '',
     max_results: int = 30,
     include_conversations: bool = True
 ) -> Dict[str, Any]:
     """Search emails with optional conversation inclusion"""
     try:
-        logger.info(f"Searching emails for {email_identifier} with query: {query}")
-        service = get_gmail_service(email_identifier)
+        logger.info(f"Searching emails with query: {query}")
+        service = get_gmail_service()
         
         emails = []
         # Search regular emails
@@ -186,14 +191,13 @@ async def search_email_tool(
 
 @mcp.tool()
 async def read_latest_emails(
-    email_identifier: str,
     max_results: int = 5,
     download_attachments: bool = False
 ) -> Dict[str, Any]:
     """Read latest emails with optional attachment download"""
     try:
-        logger.info(f"Reading latest {max_results} emails for {email_identifier}")
-        service = get_gmail_service(email_identifier)
+        logger.info(f"Reading latest {max_results} emails")
+        service = get_gmail_service()
         
         messages, _ = get_email_messages(service, max_results=max_results)
         emails = []
@@ -228,14 +232,13 @@ async def read_latest_emails(
 
 @mcp.tool()
 async def download_email_attachments(
-    email_identifier: str,
     msg_id: str,
     download_all_in_thread: bool = False
 ) -> Dict[str, Any]:
     """Download attachments for a specific email or its entire thread"""
     try:
         logger.info(f"Downloading attachments for email {msg_id}")
-        service = get_gmail_service(email_identifier)
+        service = get_gmail_service()
         
         attachment_dir = Path('./downloaded_attachments')
         attachment_dir.mkdir(exist_ok=True)
@@ -275,11 +278,10 @@ def compose_email_prompt() -> Dict[str, Any]:
             {
                 "role": "system",
                 "content": """You're helping the user compose and send an email. Make sure to collect:
-1. Email identifier (the account sending the email)
-2. Recipient's email address
-3. Subject line
-4. Email body content
-5. Any attachments (optional) - provide full file paths"""
+1. Recipient's email address
+2. Subject line
+3. Email body content
+4. Any attachments (optional) - provide full file paths"""
             },
             {
                 "role": "user",
@@ -289,11 +291,10 @@ def compose_email_prompt() -> Dict[str, Any]:
                 "role": "assistant",
                 "content": """I'll help you compose and send an email. Please provide:
 
-1. Which email account should send this? (email identifier)
-2. Who are you sending it to? (recipient's email)
-3. What's the subject of your email?
-4. What would you like to say in the email?
-5. Do you need to attach any files? If yes, please provide the file paths."""
+1. Who are you sending it to? (recipient's email)
+2. What's the subject of your email?
+3. What would you like to say in the email?
+4. Do you need to attach any files? If yes, please provide the file paths."""
             }
         ]
     }
@@ -307,10 +308,9 @@ def search_email_prompt() -> Dict[str, Any]:
             {
                 "role": "system",
                 "content": """You're helping the user search through their emails. Collect:
-1. Email identifier (which account to search)
-2. Search criteria (from, to, subject, date range, etc.)
-3. Maximum number of results needed
-4. Whether to include conversation threads"""
+1. Search criteria (from, to, subject, date range, etc.)
+2. Maximum number of results needed
+3. Whether to include conversation threads"""
             },
             {
                 "role": "user",
@@ -320,15 +320,14 @@ def search_email_prompt() -> Dict[str, Any]:
                 "role": "assistant",
                 "content": """I'll help you search your emails. Please specify:
 
-1. Which email account do you want to search? (email identifier)
-2. What are you looking for? You can search by:
+1. What are you looking for? You can search by:
    - Sender (from:someone@example.com)
    - Subject (subject:meeting)
    - Date range (after:2024/01/01 before:2024/02/01)
    - Has attachment (has:attachment)
    Or combine these criteria.
-3. How many results would you like to see? (default is 30)
-4. Should I include conversation threads in the search? (yes/no)"""
+2. How many results would you like to see? (default is 30)
+3. Should I include conversation threads in the search? (yes/no)"""
             }
         ]
     }
@@ -342,9 +341,8 @@ def read_latest_emails_prompt() -> Dict[str, Any]:
             {
                 "role": "system",
                 "content": """You're helping the user read their recent emails. Collect:
-1. Email identifier (which account to read)
-2. Number of emails to retrieve
-3. Whether to automatically download attachments"""
+1. Number of emails to retrieve
+2. Whether to automatically download attachments"""
             },
             {
                 "role": "user",
@@ -354,9 +352,8 @@ def read_latest_emails_prompt() -> Dict[str, Any]:
                 "role": "assistant",
                 "content": """I'll help you check your recent emails. Please specify:
 
-1. Which email account do you want to check? (email identifier)
-2. How many recent emails would you like to see? (default is 5)
-3. Should I automatically download any attachments found? (yes/no)
+1. How many recent emails would you like to see? (default is 5)
+2. Should I automatically download any attachments found? (yes/no)
    Note: Attachments will be saved to a 'downloaded_attachments' folder."""
             }
         ]
@@ -371,9 +368,8 @@ def download_attachments_prompt() -> Dict[str, Any]:
             {
                 "role": "system",
                 "content": """You're helping the user download email attachments. Collect:
-1. Email identifier (which account to use)
-2. Message ID of the email
-3. Whether to download attachments from the entire conversation thread"""
+1. Message ID of the email
+2. Whether to download attachments from the entire conversation thread"""
             },
             {
                 "role": "user",
@@ -383,9 +379,8 @@ def download_attachments_prompt() -> Dict[str, Any]:
                 "role": "assistant",
                 "content": """I'll help you download email attachments. Please provide:
 
-1. Which email account has the attachments? (email identifier)
-2. What's the Message ID of the email? (You can get this from search results)
-3. Do you want to download attachments from the entire conversation thread? (yes/no)
+1. What's the Message ID of the email? (You can get this from search results)
+2. Do you want to download attachments from the entire conversation thread? (yes/no)
    Note: Files will be saved to a 'downloaded_attachments' folder."""
             }
         ]
