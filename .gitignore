@@ -12,3 +12,4 @@ __pycache__/
 # Mac/Windows files
 .DS_Store
 
+gmail_token_creator_refreshtoken.json
